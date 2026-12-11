@@ -1,0 +1,50 @@
+name: Render Pelakor 10s Short
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "projects/pelakor-short/**"
+      - ".github/workflows/render-pelakor.yml"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.20.0"
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Fetch CC0 audio
+        working-directory: projects/pelakor-short
+        run: bash scripts/fetch-assets.sh
+      - name: Check HyperFrames environment
+        working-directory: projects/pelakor-short
+        run: npx --yes hyperframes@0.10.10 doctor --json
+      - name: Validate composition
+        working-directory: projects/pelakor-short
+        run: npx --yes hyperframes@0.10.10 check --json
+      - name: Render MP4
+        working-directory: projects/pelakor-short
+        run: |
+          mkdir -p renders
+          npx --yes hyperframes@0.10.10 render --fps 24 --quality looks --output renders/pelakor-10s.mp4
+      - name: Verify duration, dimensions and frame rate
+        working-directory: projects/pelakor-short
+        run: |
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -show_entries format=duration -of json renders/pelakor-10s.mp4
+          test -s renders/pelakor-10s.mp4
+          DURATION=$(ffprobe -v error -show_entries format=duration -of csv=p=0 renders/pelakor-10s.mp4)
+          node -e 'const d=Number(process.argv[1]); if (!Number.isFinite(d) || Math.abs(d-10) > 0.08) { console.error("Expected exactly 10 seconds; got", d); process.exit(1); }' "$DURATION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pelakor-10s-mp4
+          path: projects/pelakor-short/renders/pelakor-10s.mp4
+          if-no-files-found: error
+          retention-days: 14
