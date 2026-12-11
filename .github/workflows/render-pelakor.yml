@@ -17,10 +17,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22.20.0"
-      - name: Install FFmpeg
+      - name: Verify preinstalled FFmpeg
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          ffmpeg -version
+          ffprobe -version
       - name: Fetch CC0 audio
         working-directory: projects/pelakor-short
         run: bash scripts/fetch-assets.sh
