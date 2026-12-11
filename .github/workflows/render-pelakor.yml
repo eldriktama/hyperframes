@@ -38,10 +38,9 @@ jobs:
       - name: Verify duration, dimensions and frame rate
         working-directory: projects/pelakor-short
         run: |
-          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -show_entries format=duration -of json renders/pelakor-10s.mp4
           test -s renders/pelakor-10s.mp4
-          DURATION=$(ffprobe -v error -show_entries format=duration -of csv=p=0 renders/pelakor-10s.mp4)
-          node -e 'const d=Number(process.argv[1]); if (!Number.isFinite(d) || Math.abs(d-10) > 0.08) { console.error("Expected exactly 10 seconds; got", d); process.exit(1); }' "$DURATION"
+          META=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -show_entries format=duration -of json renders/pelakor-10s.mp4)
+          node -e 'const x=JSON.parse(process.argv[1]); const s=x.streams?.[0]; const d=Number(x.format?.duration); if(s?.width!==1080 || s?.height!==1920 || s?.r_frame_rate!=="24/1" || !Number.isFinite(d) || Math.abs(d-10)>0.02){console.error("Render spec failed:",x);process.exit(1)} console.log("Verified: 1080x1920, 24 fps, 10 seconds.")' "$META"
       - uses: actions/upload-artifact@v4
         with:
           name: pelakor-10s-mp4
