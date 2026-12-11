@@ -150,6 +150,7 @@ linear-gradient(180deg,#101724 0%,#30202a 42%,#0d1019 100%)}
     <div id="hand-contact"><div class="hand one"></div><div class="hand two"></div></div>
     <div id="lens"></div><div id="grain"></div><div id="impact-flash"></div><div id="end-vignette"></div>
   </div>
+  <audio id="ambience" class="clip" src="assets/room-tone.mp3" data-start="0" data-duration="10" data-track-index="19" data-volume="0.18"></audio>
   <audio id="music" class="clip" src="assets/the_final_battle.ogg" data-start="0" data-duration="10" data-track-index="20" data-volume="0.34"></audio>
   <audio id="riser" class="clip" src="assets/riser.mp3" data-start="5.9" data-duration="2.8" data-track-index="21" data-volume="0.55"></audio>
   <audio id="impact" class="clip" src="assets/impact.mp3" data-start="9.28" data-duration="0.72" data-track-index="21" data-volume="0.72"></audio>
@@ -165,7 +166,7 @@ linear-gradient(180deg,#101724 0%,#30202a 42%,#0d1019 100%)}
       .to("#hand-contact .two",{rotation:-2,x:-8,duration:.35,ease:"power2.out"},1.02)
       .to("#door",{backgroundColor:"#d6b28a",boxShadow:"0 0 85px 30px #e8b77a66",duration:.45,ease:"power2.out"},2.72)
       .to("#wife",{xPercent:0,duration:.7,ease:"power3.out"},2.95)
-      .to("#world",{scale:1.42,x:"-10%",y:"-7%",duration:.52,ease:"power3.inOut"},3.62)
+      .to("#world",{scale:1.42,x:-528,y:253,duration:.52,ease:"power3.inOut"},3.62)
       .to("#wife",{scale:1.18,rotation:-1,duration:.28,ease:"power2.out"},3.82)
       .to("#wife",{rotation:0,duration:.22,ease:"power2.inOut"},4.12)
       .to("#world",{scale:1.12,x:"0%",y:"0%",duration:.45,ease:"power2.inOut"},4.62)
@@ -179,7 +180,7 @@ linear-gradient(180deg,#101724 0%,#30202a 42%,#0d1019 100%)}
       .to("#mistress",{y:0,scale:1,duration:.28,ease:"power2.inOut"},7.58)
       .to("#world",{rotation:1.2,x:"-3%",scale:1.18,duration:.48,ease:"power2.inOut"},8.12)
       .to("#world",{rotation:0,x:"0%",scale:1.22,duration:.45,ease:"power2.inOut"},8.62)
-      .to("#world",{scale:2.65,x:"-53%",y:"-27%",duration:.62,ease:"power3.inOut"},9.18)
+      .to("#world",{scale:2.65,x:-600,y:472,duration:.62,ease:"power3.inOut"},9.18)
       .to("#end-vignette",{opacity:.88,duration:.35,ease:"power2.out"},9.3)
       .to("#impact-flash",{opacity:.72,duration:.055,ease:"none"},9.3)
       .to("#impact-flash",{opacity:0,duration:.19,ease:"power2.out"},9.355);
