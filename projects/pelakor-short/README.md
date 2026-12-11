@@ -25,7 +25,7 @@ npx --yes hyperframes@0.10.10 snapshot --at 0,2.5,3.4,4.8,6.8,8.5,9.7
 npx --yes hyperframes@0.10.10 render --fps 24 --quality looks --output renders/pelakor-10s.mp4
 ```
 
-The render is local; no account or paid API is required. The helper script fetches three openly licensed audio files. The orchestral track is CC0 from OpenGameArt; room tone, riser and impact are CC0 from SFXMint.
+The render is local; no account or paid API is required. The helper script fetches four openly licensed audio files. The orchestral track is CC0 from OpenGameArt; room tone, riser and impact are CC0 from SFXMint.
 
 ## Notes
 The characters and environment are original vector artwork authored for this project, not stock images. The final frame is a tight emotional close-up, with no burned-in subtitles or logos.
