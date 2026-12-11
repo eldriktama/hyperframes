@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Di Balik Meja | Pelakor - 10s Short Film</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08090e}
+#root{position:relative;width:100%;height:100%;overflow:hidden;background:#090b12;color:#fff;font-family:Inter,Arial,sans-serif}
+#world{position:absolute;inset:0;overflow:hidden;transform-origin:50% 50%;background:linear-gradient(180deg,#101724 0%,#1b1721 42%,#090b12 100%)}
+#room{position:absolute;inset:0;background:
+radial-gradient(ellipse at 50% 17%,rgba(255,190,122,.2),transparent 36%),
+linear-gradient(90deg,rgba(4,8,16,.86),transparent 18%,transparent 82%,rgba(4,8,16,.8)),
+linear-gradient(180deg,#101724 0%,#30202a 42%,#0d1019 100%)}
+.ceiling{position:absolute;left:-10%;top:-7%;width:120%;height:38%;background:linear-gradient(180deg,#0a101a,#1c202a 70%,transparent);clip-path:polygon(0 0,100% 0,88% 100%,12% 100%)}
+.window{position:absolute;top:11%;width:24%;height:30%;border:8px solid #25242c;background:linear-gradient(180deg,#0d182b,#27364b 55%,#151723);box-shadow:inset 0 0 45px #060912,0 0 30px #d08b5b22}
+.window:before,.window:after{content:"";position:absolute;background:#4b3940}.window:before{width:5px;height:100%;left:50%}.window:after{height:5px;width:100%;top:56%}
+.w1{left:8%}.w2{right:8%}
+.lamp{position:absolute;top:4%;left:50%;width:3px;height:18%;background:#38303a;transform:translateX(-50%)}
+.lamp:after{content:"";position:absolute;bottom:-12px;left:-39px;width:81px;height:24px;border-radius:50% 50% 18% 18%;background:linear-gradient(#f4c48c,#9a5b4d);box-shadow:0 10px 60px 22px #e89a5b44}
+.door{position:absolute;right:8%;top:23%;width:27%;height:35%;border:10px solid #302832;background:linear-gradient(90deg,#17131c,#32232b);box-shadow:inset 0 0 0 4px #6d5148,0 0 24px #000}
+.door:after{content:"";position:absolute;right:13%;top:52%;width:12px;height:12px;border-radius:50%;background:#d4aa70;box-shadow:0 0 12px #d4aa70}
+.floor{position:absolute;left:-20%;right:-20%;bottom:-4%;height:43%;background:repeating-linear-gradient(90deg,#211c25 0 2px,#2c2228 3px 130px),linear-gradient(180deg,#28212a,#090b12);transform:perspective(600px) rotateX(54deg);transform-origin:top;box-shadow:0 -25px 80px #000}
+.wall-art{position:absolute;top:31%;left:43%;width:13%;height:13%;border:7px solid #5d433b;background:linear-gradient(145deg,#4b3339,#151a27);box-shadow:0 0 22px #000}
+.glow{position:absolute;border-radius:50%;filter:blur(28px);opacity:.35}
+.glow.a{width:280px;height:420px;left:0;top:32%;background:#a24d3d}.glow.b{width:300px;height:420px;right:0;top:24%;background:#355b7c}
+#table{position:absolute;left:-9%;top:55%;width:118%;height:25%;background:linear-gradient(180deg,#684338 0%,#291c20 12%,#140f15 100%);border-top:13px solid #9a6750;box-shadow:0 -15px 36px #0009,0 55px 60px #000}
+#table:after{content:"";position:absolute;left:8%;right:8%;top:8%;height:5px;background:#d8a27b55;filter:blur(4px)}
+.table-leg{position:absolute;top:78%;left:19%;width:30px;height:24%;background:#18121a;transform:skewX(-4deg)}
+.table-leg.r{left:auto;right:18%}
+.glass{position:absolute;top:49%;width:44px;height:110px;border:3px solid #c6c9d455;border-top:0;border-radius:0 0 18px 18px;background:linear-gradient(90deg,#ffffff12,#a9d7ed18,#fff0);z-index:3}
+.glass:before{content:"";position:absolute;bottom:-30px;left:18px;width:3px;height:30px;background:#c6c9d455}.glass:after{content:"";position:absolute;bottom:-34px;left:4px;width:32px;height:4px;border-radius:50%;background:#c6c9d455}
+.g1{left:34%}.g2{right:30%}
+#characters{position:absolute;inset:0;z-index:4}
+.person{position:absolute;transform-origin:50% 100%;will-change:transform}
+.person svg{width:100%;height:100%;overflow:visible}
+#mistress{left:5%;top:35%;width:39%;height:49%}
+#husband{left:34%;top:37%;width:33%;height:47%}
+#wife{left:68%;top:34%;width:33%;height:51%;transform:translateX(125%)}
+#hand-contact{position:absolute;left:37%;top:65%;width:23%;height:7%;z-index:8;opacity:0}
+.hand{position:absolute;width:48%;height:32px;border-radius:24px;background:linear-gradient(90deg,#d99b7d,#f0c2a3);box-shadow:0 4px 9px #0008}
+.hand.one{left:0;transform:rotate(7deg)}.hand.two{right:0;transform:rotate(-8deg);background:linear-gradient(90deg,#f0c2a3,#d99b7d)}
+#lens{position:absolute;inset:0;z-index:12;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,#05060b88 100%)}
+#grain{position:absolute;inset:0;z-index:13;opacity:.09;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E")}
+#impact-flash{position:absolute;inset:0;z-index:15;background:#fff;opacity:0;pointer-events:none}
+#end-vignette{position:absolute;inset:0;z-index:14;opacity:0;background:radial-gradient(ellipse at center,#0000 12%,#05060c 100%);pointer-events:none}
+.audio-note{display:none}
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-duration="10" data-width="1080" data-height="1920" data-fps="24">
+  <div id="world">
+    <div id="room">
+      <div class="ceiling"></div><div class="window w1"></div><div class="window w2"></div><div class="lamp"></div>
+      <div class="door" id="door"></div><div class="wall-art"></div><div class="glow a"></div><div class="glow b"></div>
+      <div class="floor"></div>
+    </div>
+    <div id="table"></div><div class="table-leg"></div><div class="table-leg r"></div>
+    <div class="glass g1"></div><div class="glass g2"></div>
+    <div id="characters">
+      <div class="person" id="mistress">
+        <svg viewBox="0 0 340 760" role="img" aria-label="Woman in red dress">
+          <defs>
+            <linearGradient id="redDress" x2="1" y2="1"><stop stop-color="#ff5b66"/><stop offset=".45" stop-color="#a91532"/><stop offset="1" stop-color="#4d071c"/></linearGradient>
+            <linearGradient id="skinM" x2="1"><stop stop-color="#b97560"/><stop offset=".45" stop-color="#f0c0a1"/><stop offset="1" stop-color="#a76555"/></linearGradient>
+            <linearGradient id="hairM" x2="1"><stop stop-color="#080b13"/><stop offset=".45" stop-color="#27202a"/><stop offset="1" stop-color="#05070d"/></linearGradient>
+          </defs>
+          <ellipse cx="170" cy="725" rx="112" ry="18" fill="#0009"/>
+          <path d="M93 176 Q34 236 48 490 L26 694 Q62 738 108 694 L128 402 Q150 512 150 708 L250 708 Q260 542 235 384 Q306 292 245 176Z" fill="url(#hairM)"/>
+          <path d="M116 318 Q75 356 55 490 L37 678 Q61 710 86 676 L127 430Z" fill="#17131e"/>
+          <path d="M102 288 Q72 318 58 385 Q81 423 115 389 L143 327Z" fill="url(#skinM)"/>
+          <path d="M236 288 Q272 320 286 385 Q260 425 228 390 L203 327Z" fill="url(#skinM)"/>
+          <path d="M111 296 Q170 268 229 296 Q265 368 292 690 Q174 746 54 690 Q81 378 111 296Z" fill="url(#redDress)"/>
+          <path d="M145 302 Q170 330 196 302 L218 384 L171 429 L122 384Z" fill="#6c0a25"/>
+          <path d="M169 424 L169 696" stroke="#ff9b9d" stroke-opacity=".3" stroke-width="5"/>
+          <path d="M117 308 Q170 342 222 308" fill="none" stroke="#ffb4a6" stroke-opacity=".65" stroke-width="4"/>
+          <path d="M109 95 Q112 25 173 24 Q245 22 245 108 L235 208 Q222 286 170 292 Q112 276 103 206Z" fill="url(#skinM)"/>
+          <path d="M99 148 Q67 66 126 26 Q202 -20 253 51 Q279 94 239 186 L230 105 Q208 65 169 73 Q128 65 107 123Z" fill="url(#hairM)"/>
+          <path d="M105 112 Q73 170 91 283 Q48 249 56 143 Q64 57 123 28Z" fill="#090c14"/>
+          <path d="M238 110 Q282 158 263 299 Q310 251 289 135 Q273 45 228 34Z" fill="#0b0d15"/>
+          <path d="M125 153 Q143 138 159 151" stroke="#35202a" stroke-width="7" fill="none" stroke-linecap="round"/>
+          <path d="M184 151 Q205 137 220 151" stroke="#35202a" stroke-width="7" fill="none" stroke-linecap="round"/>
+          <ellipse cx="145" cy="166" rx="12" ry="15" fill="#fff"/><ellipse cx="200" cy="166" rx="12" ry="15" fill="#fff"/>
+          <ellipse cx="148" cy="169" rx="6" ry="10" fill="#4e6477"/><ellipse cx="197" cy="169" rx="6" ry="10" fill="#4e6477"/>
+          <circle cx="150" cy="169" r="3" fill="#111"/><circle cx="199" cy="169" r="3" fill="#111"/>
+          <path d="M164 188 Q172 196 180 188" stroke="#b87668" stroke-width="3" fill="none"/>
+          <path d="M151 218 Q174 234 197 216 Q174 245 151 218Z" fill="#8b2942"/>
+          <path d="M137 224 Q172 246 209 222" stroke="#7d2c3a" stroke-width="3" fill="none"/>
+          <path d="M130 160 Q145 150 159 158 M187 158 Q203 150 217 160" stroke="#1b1420" stroke-width="4" fill="none"/>
+          <path d="M112 293 Q170 324 228 293" stroke="#f5b3a0" stroke-width="5" fill="none" opacity=".7"/>
+          <circle cx="117" cy="202" r="9" fill="#e3a38d"/><circle cx="226" cy="202" r="9" fill="#e3a38d"/>
+          <path d="M102 92 Q145 2 220 54" stroke="#5d5055" stroke-width="5" fill="none" opacity=".45"/>
+        </svg>
+      </div>
+      <div class="person" id="husband">
+        <svg viewBox="0 0 320 730" role="img" aria-label="Nervous husband in dark suit">
+          <defs><linearGradient id="suit" x2="1"><stop stop-color="#101827"/><stop offset=".5" stop-color="#263044"/><stop offset="1" stop-color="#0b111d"/></linearGradient><linearGradient id="skinH" x2="1"><stop stop-color="#b77c68"/><stop offset=".5" stop-color="#e8b99a"/><stop offset="1" stop-color="#a66a5b"/></linearGradient></defs>
+          <ellipse cx="160" cy="708" rx="100" ry="17" fill="#0009"/>
+          <path d="M74 295 Q160 260 246 295 L287 692 Q161 728 35 692Z" fill="url(#suit)"/>
+          <path d="M117 294 L161 368 L204 294 L224 690 L95 690Z" fill="#e7e1d9"/>
+          <path d="M151 356 L170 356 L189 525 L160 582 L132 525Z" fill="#7e2032"/>
+          <path d="M161 370 L178 420 L161 445 L144 420Z" fill="#b93448"/>
+          <path d="M100 308 L65 366 L92 505 L127 467 L143 362Z" fill="#172236"/>
+          <path d="M221 308 L255 366 L231 505 L196 467 L179 362Z" fill="#172236"/>
+          <path d="M65 491 Q44 527 59 551 Q82 557 98 530 L96 496Z" fill="url(#skinH)"/>
+          <path d="M255 491 Q275 527 259 551 Q237 557 220 530 L223 496Z" fill="url(#skinH)"/>
+          <path d="M113 100 Q115 31 164 29 Q222 31 225 107 L215 207 Q205 274 162 282 Q119 270 107 206Z" fill="url(#skinH)"/>
+          <path d="M107 128 Q89 52 143 24 Q213 0 235 80 L220 125 Q204 85 164 86 Q131 82 107 128Z" fill="#171b26"/>
+          <path d="M120 148 Q138 135 154 147 M177 147 Q195 133 211 147" stroke="#44333a" stroke-width="7" fill="none" stroke-linecap="round"/>
+          <ellipse cx="140" cy="165" rx="11" ry="14" fill="#fff"/><ellipse cx="192" cy="165" rx="11" ry="14" fill="#fff"/>
+          <ellipse cx="142" cy="167" rx="5" ry="8" fill="#536d83"/><ellipse cx="190" cy="167" rx="5" ry="8" fill="#536d83"/>
+          <circle cx="142" cy="167" r="3" fill="#10151d"/><circle cx="190" cy="167" r="3" fill="#10151d"/>
+          <path d="M160 179 L154 205 Q161 211 169 204" fill="none" stroke="#a76d60" stroke-width="3"/>
+          <path d="M144 226 Q161 217 179 227" stroke="#743c43" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M128 237 Q161 248 193 237" stroke="#b77868" stroke-width="3" fill="none"/>
+          <path d="M121 100 Q160 54 213 93" stroke="#343342" stroke-width="5" fill="none"/>
+          <path d="M111 302 L160 365 L210 302" fill="none" stroke="#6b7c8e" stroke-width="4" opacity=".6"/>
+        </svg>
+      </div>
+      <div class="person" id="wife">
+        <svg viewBox="0 0 330 760" role="img" aria-label="Wife in elegant modest ivory outfit">
+          <defs><linearGradient id="ivory" x2="1" y2="1"><stop stop-color="#f4e7d5"/><stop offset=".48" stop-color="#c9b7a7"/><stop offset="1" stop-color="#827d83"/></linearGradient><linearGradient id="skinW" x2="1"><stop stop-color="#ae705e"/><stop offset=".5" stop-color="#f0c1a4"/><stop offset="1" stop-color="#a8695b"/></linearGradient><linearGradient id="hairW" x2="1"><stop stop-color="#070a12"/><stop offset=".5" stop-color="#211b25"/><stop offset="1" stop-color="#05070d"/></linearGradient></defs>
+          <ellipse cx="166" cy="726" rx="108" ry="18" fill="#0009"/>
+          <path d="M92 175 Q46 220 48 492 L31 694 Q78 736 115 690 L126 404 Q149 530 144 710 L255 710 Q262 521 234 387 Q285 287 239 175Z" fill="url(#hairW)"/>
+          <path d="M112 293 Q73 325 51 690 Q165 739 281 690 Q260 360 219 293Z" fill="url(#ivory)"/>
+          <path d="M126 300 Q164 346 205 300 L225 690 L104 690Z" fill="#e8dac8" opacity=".62"/>
+          <path d="M115 306 Q84 362 67 490 L49 671 Q70 710 95 675 L131 426Z" fill="url(#hairW)"/>
+          <path d="M220 305 Q263 366 274 490 L289 676 Q260 707 239 673 L206 423Z" fill="url(#hairW)"/>
+          <path d="M116 291 Q77 340 66 380 Q90 421 123 390 L148 329Z" fill="url(#skinW)"/>
+          <path d="M219 291 Q253 340 266 380 Q243 421 211 390 L186 329Z" fill="url(#skinW)"/>
+          <path d="M107 98 Q111 25 166 25 Q224 25 230 104 L220 211 Q207 282 166 289 Q122 276 107 209Z" fill="url(#skinW)"/>
+          <path d="M100 138 Q76 52 136 24 Q210 -9 244 65 Q263 111 226 177 L224 100 Q198 61 166 71 Q127 66 104 123Z" fill="url(#hairW)"/>
+          <path d="M108 115 Q74 167 93 284 Q49 243 55 139 Q61 54 122 25Z" fill="#090c14"/>
+          <path d="M229 113 Q271 167 247 293 Q297 250 287 134 Q275 45 229 32Z" fill="#090c14"/>
+          <path d="M125 152 Q143 137 159 150 M179 150 Q197 136 213 151" stroke="#392c32" stroke-width="7" fill="none" stroke-linecap="round"/>
+          <ellipse cx="143" cy="166" rx="12" ry="15" fill="#fff"/><ellipse cx="198" cy="166" rx="12" ry="15" fill="#fff"/>
+          <ellipse cx="145" cy="169" rx="6" ry="10" fill="#536f88"/><ellipse cx="196" cy="169" rx="6" ry="10" fill="#536f88"/>
+          <circle cx="146" cy="169" r="3" fill="#111"/><circle cx="197" cy="169" r="3" fill="#111"/>
+          <path d="M133 157 Q145 148 159 157 M184 157 Q198 148 210 157" stroke="#1d1720" stroke-width="4" fill="none"/>
+          <path d="M165 184 L160 204 Q166 209 173 204" fill="none" stroke="#ae7565" stroke-width="3"/>
+          <path d="M147 226 Q165 218 184 226" stroke="#9a4d54" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M128 230 Q166 247 202 230" stroke="#c07e77" stroke-width="3" fill="none"/>
+          <path d="M133 183 Q125 206 139 217" stroke="#9dd4ed" stroke-width="4" stroke-linecap="round" opacity=".9"/>
+          <path d="M202 183 Q211 207 198 219" stroke="#9dd4ed" stroke-width="4" stroke-linecap="round" opacity=".9"/>
+          <path d="M108 295 Q165 328 222 295" stroke="#fff2e1" stroke-width="6" fill="none" opacity=".7"/>
+          <path d="M164 332 L164 692" stroke="#fff9ed" stroke-width="4" opacity=".55"/>
+        </svg>
+      </div>
+    </div>
+    <div id="hand-contact"><div class="hand one"></div><div class="hand two"></div></div>
+    <div id="lens"></div><div id="grain"></div><div id="impact-flash"></div><div id="end-vignette"></div>
+  </div>
+  <audio id="music" class="clip" src="assets/the_final_battle.ogg" data-start="0" data-duration="10" data-track-index="20" data-volume="0.34"></audio>
+  <audio id="riser" class="clip" src="assets/riser.mp3" data-start="5.9" data-duration="2.8" data-track-index="21" data-volume="0.55"></audio>
+  <audio id="impact" class="clip" src="assets/impact.mp3" data-start="9.28" data-duration="0.72" data-track-index="21" data-volume="0.72"></audio>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.set("#mistress",{y:0,rotation:0,scale:1})
+      .set("#husband",{y:0,rotation:0})
+      .set("#wife",{xPercent:125})
+      .set("#hand-contact",{opacity:0,y:15})
+      .to("#world",{scale:1.08,duration:2.65,ease:"power2.inOut"},0)
+      .to("#hand-contact",{opacity:1,y:0,duration:.28,ease:"power3.out"},.72)
+      .to("#hand-contact .one",{rotation:2,x:8,duration:.35,ease:"power2.out"},1.02)
+      .to("#hand-contact .two",{rotation:-2,x:-8,duration:.35,ease:"power2.out"},1.02)
+      .to("#door",{backgroundColor:"#d6b28a",boxShadow:"0 0 85px 30px #e8b77a66",duration:.45,ease:"power2.out"},2.72)
+      .to("#wife",{xPercent:0,duration:.7,ease:"power3.out"},2.95)
+      .to("#world",{scale:1.42,x:"-10%",y:"-7%",duration:.52,ease:"power3.inOut"},3.62)
+      .to("#wife",{scale:1.18,rotation:-1,duration:.28,ease:"power2.out"},3.82)
+      .to("#wife",{rotation:0,duration:.22,ease:"power2.inOut"},4.12)
+      .to("#world",{scale:1.12,x:"0%",y:"0%",duration:.45,ease:"power2.inOut"},4.62)
+      .to("#mistress",{rotation:-5,x:12,duration:.38,ease:"power2.out"},4.72)
+      .to("#mistress",{rotation:0,x:0,duration:.25,ease:"power2.inOut"},5.12)
+      .to("#world",{scale:1.04,duration:.5,ease:"power2.inOut"},5.55)
+      .to("#wife",{x:"-145",y:"-12",duration:.78,ease:"power3.inOut"},6.12)
+      .to("#husband",{x:25,rotation:3,duration:.25,ease:"power3.in"},6.34)
+      .to("#hand-contact",{opacity:0,y:20,duration:.18,ease:"power2.in"},6.34)
+      .to("#mistress",{y:-72,scale:1.06,duration:.55,ease:"power3.out"},7.0)
+      .to("#mistress",{y:0,scale:1,duration:.28,ease:"power2.inOut"},7.58)
+      .to("#world",{rotation:1.2,x:"-3%",scale:1.18,duration:.48,ease:"power2.inOut"},8.12)
+      .to("#world",{rotation:0,x:"0%",scale:1.22,duration:.45,ease:"power2.inOut"},8.62)
+      .to("#world",{scale:2.65,x:"-53%",y:"-27%",duration:.62,ease:"power3.inOut"},9.18)
+      .to("#end-vignette",{opacity:.88,duration:.35,ease:"power2.out"},9.3)
+      .to("#impact-flash",{opacity:.72,duration:.055,ease:"none"},9.3)
+      .to("#impact-flash",{opacity:0,duration:.19,ease:"power2.out"},9.355);
+    window.__timelines["main"] = tl;
+  </script>
+</div>
+</body>
+</html>
