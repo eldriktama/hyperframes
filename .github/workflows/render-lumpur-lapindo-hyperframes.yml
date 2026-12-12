@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'projects/lumpur-lapindo/assets/VO.wav'
+      - 'projects/lumpur-lapindo/index.html'
 
 permissions:
   contents: read
