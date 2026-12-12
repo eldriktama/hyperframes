@@ -31,7 +31,7 @@ const exportEnd = html.indexOf("// Optional VO upload", exportStart);
 if (exportStart < 0 || exportEnd < 0) throw new Error("Could not locate browser-only MediaRecorder export handler.");
 html = html.slice(0, exportStart) + "// Browser-only MediaRecorder export disabled; HyperFrames owns final rendering.\n" + html.slice(exportEnd);
 
-html = html.replaceAll("setTimeout(()=>recLoop(performance.now()),1000/FPS)", "requestAnimationFrame(recLoop)");
+// Do not reintroduce requestAnimationFrame: HyperFrames controls frame timing.
 html = html.replace("resize();draw(0);tick(0);", "resize();draw(0);");
 
 function replaceOnce(from, to, label) {
