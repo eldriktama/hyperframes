@@ -6,8 +6,6 @@ on:
       - ww1-full-audio-render
     paths:
       - "ww1-input/**"
-      - "scripts/prepare-ww1.mjs"
-      - ".github/workflows/ww1-render.yml"
   workflow_dispatch:
 
 permissions:
