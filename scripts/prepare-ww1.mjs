@@ -13,6 +13,18 @@ if (!fs.existsSync(sourcePath) || !fs.existsSync(audioPath)) {
 
 let html = fs.readFileSync(sourcePath, "utf8");
 
+// Make browser GSAP visible to HyperFrames and deterministic across frame workers.
+html = html.replace("import {gsap} from 'gsap';", "const gsap=window.gsap;");
+html = html.replace("</head>", '<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>\\n</head>');
+html = html.replace("const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));",
+  "const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));\\nlet rngState=0x6d2b79f5;\\nconst rand=()=>{rngState=(rngState+0x6D2B79F5)|0;let t=rngState;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};");
+html = html.replaceAll("Math.random()", "rand()");
+html = html.replace(/function tick\\(now\\)\\{[\\s\\S]*?\\}\\n/, "");
+html = html.replace("await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));", "");
+html = html.replaceAll("cancelAnimationFrame(recordRAF)", "clearTimeout(recordRAF)");
+html = html.replaceAll("requestAnimationFrame(recLoop)", "setTimeout(()=>recLoop(performance.now()),1000/FPS)");
+html = html.replace("resize();draw(0);tick(0);", "resize();draw(0);");
+
 function replaceOnce(from, to, label) {
   if (!html.includes(from)) throw new Error("Missing expected source fragment: " + label);
   html = html.replace(from, to);
