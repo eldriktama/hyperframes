@@ -26,7 +26,7 @@ if (tickStart < 0 || tickEnd < 0) throw new Error("Could not locate realtime tic
 html = html.slice(0, tickStart) + html.slice(tickEnd);
 html = html.replace("await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));", "");
 html = html.replaceAll("cancelAnimationFrame(recordRAF)", "clearTimeout(recordRAF)");
-html = html.replaceAll("requestAnimationFrame(recLoop)", "setTimeout(()=>recLoop(performance.now()),1000/FPS)");
+html = html.replaceAll("setTimeout(()=>recLoop(performance.now()),1000/FPS)", "requestAnimationFrame(recLoop)");
 html = html.replace("resize();draw(0);tick(0);", "resize();draw(0);");
 
 function replaceOnce(from, to, label) {
