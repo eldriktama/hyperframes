@@ -64,7 +64,7 @@ const cameraTweenPattern = /gsap\.to\(camera\.position,\{x:s\.cam\[0\],[\s\S]*?g
 if (!cameraTweenPattern.test(html)) throw new Error("Could not locate camera transition code.");
 html = html.replace(cameraTweenPattern, "");
 
-const copyTweenPattern = /gsap\.fromTo\('#copy',[^\n]*if\(idx===5\)\{gsap\.fromTo\(flash,[^\n]*\}/;
+const copyTweenPattern = /gsap\.fromTo\('#copy',\{y:18,opacity:\.15\},\{y:0,opacity:1,duration:\.8,ease:'power2\.out'\}\);if\(idx===5\)\{gsap\.fromTo\(flash,\{alpha:\.45\},\{alpha:0,duration:1\.8\}\)\}/;
 if (!copyTweenPattern.test(html)) throw new Error("Could not locate scene overlay tween code.");
 html = html.replace(copyTweenPattern, "");
 
