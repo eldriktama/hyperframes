@@ -26,6 +26,11 @@ if (tickStart < 0 || tickEnd < 0) throw new Error("Could not locate realtime tic
 html = html.slice(0, tickStart) + html.slice(tickEnd);
 html = html.replace("await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));", "");
 html = html.replaceAll("cancelAnimationFrame(recordRAF)", "clearTimeout(recordRAF)");
+const exportStart = html.indexOf("$('#export').addEventListener('click'");
+const exportEnd = html.indexOf("// Optional VO upload", exportStart);
+if (exportStart < 0 || exportEnd < 0) throw new Error("Could not locate browser-only MediaRecorder export handler.");
+html = html.slice(0, exportStart) + "// Browser-only MediaRecorder export disabled; HyperFrames owns final rendering.\n" + html.slice(exportEnd);
+
 html = html.replaceAll("setTimeout(()=>recLoop(performance.now()),1000/FPS)", "requestAnimationFrame(recLoop)");
 html = html.replace("resize();draw(0);tick(0);", "resize();draw(0);");
 
