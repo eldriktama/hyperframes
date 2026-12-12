@@ -113,7 +113,7 @@ replaceOnce(
 );
 
 replaceOnce(
-  "resize();draw(0);tick(0);",
+  "resize();draw(0);",
   `resize();
 draw(0);
 const hfClock = { time: 0 };
