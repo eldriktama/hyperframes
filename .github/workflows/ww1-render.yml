@@ -5,7 +5,8 @@ on:
     branches:
       - ww1-full-audio-render
     paths:
-      - "ww1-input/**"
+      - "ww1-input/source.html"
+      - "ww1-input/narration.wav"
   workflow_dispatch:
 
 permissions:
