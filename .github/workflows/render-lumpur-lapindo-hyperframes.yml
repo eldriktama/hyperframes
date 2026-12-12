@@ -33,6 +33,9 @@ jobs:
           test -s projects/lumpur-lapindo/assets/VO.wav
           ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 projects/lumpur-lapindo/assets/VO.wav
 
+      - name: Prepare output folder
+        run: mkdir -p dist
+
       - name: Render deterministic frames with HyperFrames
         run: |
           npx --yes hyperframes@latest render ./projects/lumpur-lapindo \
