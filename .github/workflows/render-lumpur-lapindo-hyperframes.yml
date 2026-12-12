@@ -1,0 +1,60 @@
+name: Render Lumpur Lapindo with HyperFrames
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'projects/lumpur-lapindo/assets/VO.wav'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19'
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk
+          ffmpeg -hide_banner -encoders | grep -q libx264
+
+      - name: Validate project and narration
+        run: |
+          test -f projects/lumpur-lapindo/index.html
+          test -f projects/lumpur-lapindo/subtitles_id.srt
+          test -s projects/lumpur-lapindo/assets/VO.wav
+          ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 projects/lumpur-lapindo/assets/VO.wav
+
+      - name: Render deterministic frames with HyperFrames
+        run: |
+          npx --yes hyperframes@latest render ./projects/lumpur-lapindo \
+            --output ./dist/lumpur_lapindo_hyperframes_silent.mp4 \
+            --fps 30 --quality looks
+
+      - name: Mux full narration and verify
+        run: |
+          mkdir -p dist
+          ffmpeg -y -i dist/lumpur_lapindo_hyperframes_silent.mp4 \
+            -i projects/lumpur-lapindo/assets/VO.wav \
+            -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k \
+            -af apad -t 128 -movflags +faststart \
+            dist/lumpur_lapindo_hyperframes_1080x1920.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate \
+            -show_entries format=duration -of json \
+            dist/lumpur_lapindo_hyperframes_1080x1920.mp4
+
+      - name: Upload MP4 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumpur-lapindo-hyperframes-mp4
+          path: dist/lumpur_lapindo_hyperframes_1080x1920.mp4
+          if-no-files-found: error
+          retention-days: 14
