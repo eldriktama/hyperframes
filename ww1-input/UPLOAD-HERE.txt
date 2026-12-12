@@ -1,0 +1,4 @@
+Upload the two source assets into this folder on branch ww1-full-audio-render:
+- source.html (rename the supplied ww1_hybrid_three_pixi_demo.html)
+- narration.wav (the supplied full 114.55-second WAV)
+Upload both files in one GitHub commit. That starts the HyperFrames render workflow.
