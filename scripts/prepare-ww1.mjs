@@ -15,11 +15,15 @@ let html = fs.readFileSync(sourcePath, "utf8");
 
 // Make browser GSAP visible to HyperFrames and deterministic across frame workers.
 html = html.replace("import {gsap} from 'gsap';", "const gsap=window.gsap;");
-html = html.replace("</head>", '<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>\\n</head>');
-html = html.replace("const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));",
-  "const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));\\nlet rngState=0x6d2b79f5;\\nconst rand=()=>{rngState=(rngState+0x6D2B79F5)|0;let t=rngState;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};");
+html = html.replace("</head>", '<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>\n</head>');
+html = html.replace("const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));", `const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let rngState=0x6d2b79f5;
+const rand=()=>{rngState=(rngState+0x6D2B79F5)|0;let t=rngState;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};`);
 html = html.replaceAll("Math.random()", "rand()");
-html = html.replace(/function tick\\(now\\)\\{[\\s\\S]*?\\}\\n/, "");
+const tickStart = html.indexOf("function tick(now){");
+const tickEnd = html.indexOf("function togglePlay()", tickStart);
+if (tickStart < 0 || tickEnd < 0) throw new Error("Could not locate realtime tick loop.");
+html = html.slice(0, tickStart) + html.slice(tickEnd);
 html = html.replace("await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));", "");
 html = html.replaceAll("cancelAnimationFrame(recordRAF)", "clearTimeout(recordRAF)");
 html = html.replaceAll("requestAnimationFrame(recLoop)", "setTimeout(()=>recLoop(performance.now()),1000/FPS)");
