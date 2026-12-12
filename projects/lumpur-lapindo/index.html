@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="id" data-width="1080" data-height="1920" data-fps="30">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Porong 2006 | Lumpur Lapindo Documentary</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#080b0d;color:#f3eee4;font-family:Georgia,serif;overflow:hidden}
+#stage{position:fixed;inset:0;display:grid;place-items:center;background:#080b0d}
+canvas{height:100dvh;width:auto;max-width:100vw;aspect-ratio:9/16;display:block}
+#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:7vh 7vw 8vh}
+.kicker{font:600 10px/1.4 Arial,sans-serif;letter-spacing:.28em;text-transform:uppercase;color:#d2b68b}
+#chapter{font:clamp(23px,5vw,48px)/1.04 Georgia,serif;max-width:86%;text-shadow:0 2px 24px #000}
+#subtitle{font:500 clamp(14px,3.3vw,25px)/1.35 Arial,sans-serif;max-width:90%;min-height:4em;text-shadow:0 2px 12px #000}
+#time{font:11px Arial,sans-serif;letter-spacing:.18em;color:#d7c9b2}
+#controls{position:fixed;right:12px;top:12px;display:flex;gap:6px;pointer-events:auto}
+button{background:#171c1d;border:1px solid #75664f;color:#eee2ce;padding:9px 12px;border-radius:2px;font:11px Arial}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#080b0d;font:12px Arial;letter-spacing:.2em;color:#d4b88a}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" width="1080" height="1920"></canvas></div>
+<div id="hud"><div><div class="kicker" data-record-keep="true">Dokumenter visual · Porong, Sidoarjo</div><div id="chapter" data-record-keep="true">SEBELUM SEMBURAN</div></div><div><div id="subtitle" data-record-keep="true"></div><div id="time" data-record-keep="true">00:00 / 02:08</div></div></div>
+<div id="controls"><button id="play">PAUSE</button><button id="restart">ULANGI</button></div><div id="loading">MEMBANGUN LANSKAP PORONG…</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const W=1080,H=1920;
+const renderer=new THREE.WebGLRenderer({canvas:document.querySelector('#c'),antialias:true,alpha:false,preserveDrawingBuffer:true});
+renderer.setSize(W,H,false);renderer.setPixelRatio(1);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x777b78);scene.fog=new THREE.FogExp2(0x777b78,.012);
+const camera=new THREE.PerspectiveCamera(38,W/H,.1,500);
+scene.add(new THREE.HemisphereLight(0xc7d5d8,0x40372b,1.8));
+const sun=new THREE.DirectionalLight(0xffd6a0,3.2);sun.position.set(-25,45,22);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const fill=new THREE.DirectionalLight(0x9eb5c2,1.2);fill.position.set(20,20,-25);scene.add(fill);
+const mat=(color,rough=.9,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const groundMat=mat(0x555b42),fieldA=mat(0x63734a),fieldB=mat(0x79805a),concrete=mat(0x575a58),roadMat=mat(0x252a2b),roof=mat(0x514b43),wall=mat(0xb6a78a),schoolMat=mat(0xc1b99e),railMat=mat(0x45494a,.35,.7);
+const world=new THREE.Group();scene.add(world);
+function box(x,y,z,sx,sy,sz,m,parent=world){const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function plane(x,y,z,sx,sz,m){const o=new THREE.Mesh(new THREE.PlaneGeometry(sx,sz),m);o.rotation.x=-Math.PI/2;o.position.set(x,y,z);o.receiveShadow=true;world.add(o);return o}
+plane(0,-.25,0,100,100,groundMat);
+for(let z=-35;z<28;z+=8)for(let x=-43;x<43;x+=10)plane(x,-.18,z,9.4,7.4,((x+z)%2?fieldA:fieldB));
+for(let x=-45;x<=45;x+=10)box(x,-.08,-3,.18,.2,64,mat(0x8d876a));
+for(let z=-35;z<=28;z+=8)box(0,-.07,z,90,.16,.18,mat(0x8d876a));
+plane(0,-.04,15,90,5,roadMat);
+for(let x=-42;x<44;x+=5)box(x,.015,15,.12,.025,.12,mat(0xb9aa7a));
+plane(0,.0,-13,90,3.4,concrete);
+for(let z of [-14.1,-11.9])box(0,.14,z,90,.18,.18,railMat);
+for(let x=-44;x<45;x+=2.2)box(x,.08,-13,1.0,.12,3.4,mat(0x4b4032));
+const train=new THREE.Group();world.add(train);train.position.set(5,.35,-13);
+for(let i=0;i<5;i++){const car=box(-i*5,0,0,4.7,1.65,2.25,mat(i===0?0xb7b8b1:0x9dacae,.45),train);car.position.y=1.05;box(-i*5,1.9,0,4.4,.12,2.1,mat(0x343c40),train);for(let wx of [-1.5,1.5])box(-i*5+wx,1.15,1.14,.72,.65,.06,mat(0x263b47,.25),train);for(let wx of [-1.4,1.4]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.38,.38,.18,16),mat(0x202326));wheel.rotation.z=Math.PI/2;wheel.position.set(-i*5+wx,.35,0);train.add(wheel)}}
+for(let i=0;i<32;i++){let x=-35+(i%8)*9+(Math.sin(i*3)*1.3),z=-29+Math.floor(i/8)*8.5,sx=3.4+(i%3)*.5,sz=3.1+(i%2)*.4;box(x,.65,z,sx,1.4,sz,wall);let r=box(x,1.55,z,sx*1.18,.55,sz*1.18,roof);r.rotation.z=(i%2?.12:-.12)}
+box(-22,.75,4,12,1.5,7,schoolMat);box(-22,1.65,4,12.5,.45,7.5,mat(0x8b4639));
+for(let x=-26;x<=-18;x+=2)box(x,1.0,7.56,1.1,.8,.08,mat(0x304c59));
+box(-22,2.1,7.9,5,.55,.12,mat(0x2e3431));
+const rig=new THREE.Group();world.add(rig);rig.position.set(16,0,-1);
+for(let x of [-2,2])for(let z of [-2,2])box(x,5,z,.22,10,.22,mat(0x565e5d,.45,.5),rig);
+for(let y=1;y<10;y+=1.5){box(0,y,-2,4,.12,.12,railMat,rig);box(0,y,2,4,.12,.12,railMat,rig);box(-2,y,0,.12,.12,4,railMat,rig);box(2,y,0,.12,.12,4,railMat,rig)}
+const mast=new THREE.Mesh(new THREE.ConeGeometry(2.2,4,4),mat(0x6a6e69));mast.position.y=12;rig.add(mast);box(0,0,0,7,.3,7,mat(0x6a6254),rig);
+const mudUniforms={uTime:{value:0},uLevel:{value:-5},uRadius:{value:0},uOpacity:{value:1}};
+const mudMat=new THREE.ShaderMaterial({uniforms:mudUniforms,transparent:true,vertexShader:`
+uniform float uTime; varying vec3 vWorld; varying vec3 vNormal;
+void main(){vec3 p=position;float w=sin(p.x*.28+uTime*.7)*.10+cos(p.y*.34-uTime*.55)*.08+sin((p.x+p.y)*.12+uTime*.3)*.12;p.z+=w;vec4 wp=modelMatrix*vec4(p,1.);vWorld=wp.xyz;vNormal=normalize(normalMatrix*normal);gl_Position=projectionMatrix*viewMatrix*wp;}`,
+fragmentShader:`
+uniform float uTime;uniform float uLevel;uniform float uRadius;varying vec3 vWorld;varying vec3 vNormal;
+void main(){float dist=length(vWorld.xz-vec2(7.0,1.0));if(dist>uRadius)discard;float ripple=sin(vWorld.x*.7+uTime*1.7)*sin(vWorld.z*.55-uTime*1.3);vec3 deep=vec3(.105,.115,.105);vec3 clay=vec3(.30,.285,.245);float bands=smoothstep(-.5,.65,ripple);vec3 col=mix(deep,clay,bands*.34);float sheen=pow(max(dot(reflect(normalize(vec3(.3,-1.,.4)),normalize(vNormal)),normalize(vec3(.1,.7,.6))),0.),18.);col+=vec3(.28,.25,.19)*sheen*.55;float fres=pow(1.-max(dot(normalize(vNormal),normalize(cameraPosition-vWorld)),0.),3.);col+=vec3(.12,.13,.12)*fres;gl_FragColor=vec4(col,.985);}`,
+side:THREE.DoubleSide,depthWrite:true});
+const mud=new THREE.Mesh(new THREE.PlaneGeometry(110,95,100,100),mudMat);mud.rotation.x=-Math.PI/2;mud.position.set(0,-.12,0);world.add(mud);
+const steamGeo=new THREE.BufferGeometry(),N=420,positions=new Float32Array(N*3),speeds=new Float32Array(N);
+for(let i=0;i<N;i++){positions[i*3]=(Math.sin(i*12.9898)*.5)*38+4;positions[i*3+1]=(Math.sin(i*78.233)*.5+.5)*13;positions[i*3+2]=(Math.sin(i*39.425)*.5)*32-2;speeds[i]=.25+((Math.sin(i*17.17)*.5+.5)*.7)}
+steamGeo.setAttribute('position',new THREE.BufferAttribute(positions,3));const steam=new THREE.Points(steamGeo,new THREE.PointsMaterial({color:0xc8c3b5,size:.38,transparent:true,opacity:.22,depthWrite:false}));world.add(steam);
+for(let i=0;i<8;i++){const g=new THREE.Mesh(new THREE.ConeGeometry(.45+i*.035,3+i*.35,12),new THREE.MeshBasicMaterial({color:0xc9c5b8,transparent:true,opacity:.09,depthWrite:false}));g.position.set(12+Math.sin(i)*5,4+i*.15,2+Math.cos(i)*4);world.add(g)}
+const subtitleEl=document.querySelector('#subtitle'),chapterEl=document.querySelector('#chapter'),timeEl=document.querySelector('#time');
+const cues=[
+[0,12,'SEBELUM SEMBURAN','Di Porong, Sidoarjo, kehidupan pernah berjalan seperti biasa. Hamparan sawah membentang, rumah-rumah berdiri rapat, anak-anak berangkat ke sekolah, dan kereta melintas di jalurnya.'],
+[12,25,'MEI 2006','Di tengah lanskap itu, aktivitas pengeboran berlangsung. Lalu, pada Mei 2006, semburan lumpur panas muncul dan mengubah segalanya.'],
+[25,40,'SEMBURAN YANG MELUAS','Awalnya, semburan itu tampak seperti gangguan setempat. Namun lumpur terus keluar, mengalir, dan meluas.'],
+[40,55,'RUANG HIDUP TERANCAM','Air, tanah, dan gas membentuk genangan pekat yang perlahan menelan ruang hidup warga. Jalan yang biasa dilalui berubah menjadi batas berbahaya.'],
+[55,70,'KAMPUNG YANG HILANG','Sawah tertutup. Rumah-rumah ditinggalkan. Sekolah dan fasilitas umum kehilangan fungsinya.'],
+[70,85,'MENAHAN LUMPUR','Di sekitar pusat semburan, tanggul dibangun untuk menahan lumpur. Tetapi tekanan dan volume material yang terus bertambah membuat keadaan semakin sulit dikendalikan.'],
+[85,100,'LANSKAP BERUBAH','Pemandangan yang dahulu akrab berubah menjadi hamparan luas berwarna kelabu, dengan uap yang naik dari permukaannya. Rel kereta, jalan raya, dan permukiman menjadi bagian dari lanskap yang berubah.'],
+[100,112,'KEHILANGAN','Ribuan keluarga harus meninggalkan tempat tinggal dan memulai hidup di tempat lain. Di balik angka dan peta, ada kehilangan yang tidak bisa diukur hanya dengan luas genangan: rumah, pekerjaan, kenangan, dan rasa aman.'],
+[112,120,'INGATAN YANG TERSISA','Tragedi Lumpur Lapindo bukan sekadar kisah tentang tanah yang tenggelam. Ini adalah kisah tentang manusia, keputusan, tanggung jawab, dan dampak panjang sebuah bencana. Porong terus hidup, tetapi sebagian wajah lamanya telah hilang. Dan ingatan tentang mereka yang terdampak tidak boleh ikut tenggelam.']
+];
+function smooth(a,b,x){let t=THREE.MathUtils.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
+function renderAt(t){
+ t=THREE.MathUtils.clamp(t,0,120);
+ mudUniforms.uTime.value=t;mudUniforms.uRadius.value=1+56*smooth(8,112,t);
+ const level=-12+22*smooth(10,112,t);mudUniforms.uLevel.value=level;
+ mud.position.y=-.16+smooth(18,112,t)*.38;
+ mud.scale.z=.16+smooth(10,110,t)*.84;
+ for(const o of world.children){if(o.userData.inundate){const f=smooth(o.userData.start||28,o.userData.end||105,t);o.position.y=o.userData.baseY-f*.85;}}
+ let cx,cy,cz,tx,ty,tz;
+ if(t<28){let q=smooth(0,28,t);cx=-30+q*8;cy=24-q*4;cz=42-q*3;tx=0;ty=1;tz=0}
+ else if(t<62){let q=smooth(28,62,t);cx=-22+q*27;cy=20-q*3;cz=39-q*8;tx=3;ty=1;tz=0}
+ else if(t<92){let q=smooth(62,92,t);cx=5+q*18;cy=17+q*10;cz=31-q*9;tx=0;ty=0;tz=0}
+ else{let q=smooth(92,120,t);cx=23-q*10;cy=27+q*13;cz=22+q*22;tx=0;ty=0;tz=0}
+ camera.position.set(cx,cy,cz);camera.lookAt(tx,ty,tz);
+ const a=steamGeo.attributes.position;for(let i=0;i<N;i++){a.array[i*3+1]=(positions[i*3+1]+t*speeds[i]*.45)%16;}a.needsUpdate=true;
+ const cue=cues.find(c=>t>=c[0]&&t<c[1])||cues[cues.length-1];chapterEl.textContent=cue[2];subtitleEl.textContent=cue[3];
+ const mm=Math.floor(t/60),ss=Math.floor(t%60);timeEl.textContent=`${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')} / 02:00`;
+ renderer.render(scene,camera);
+}
+for(let i=0;i<world.children.length;i++){const o=world.children[i];if(o.isMesh&&o!==mud&&o.position.y>-.2){o.userData.inundate=true;o.userData.baseY=o.position.y;o.userData.start=36+((i*37)%22);o.userData.end=90+((i*17)%18);}}
+window.renderAt=renderAt;window.__duration=128;window.__fps=30;
+const seekRender=Boolean(window.__seekRender);window.__ready=false;
+let playing=true,start=performance.now(),pausedAt=0;
+window.__seek=(t)=>{playing=false;document.querySelector('#controls').style.display='none';renderAt(t);};window.__hf={duration:128,seek:(t)=>window.__seek(t)};
+function loop(now){if(playing){renderAt(((now-start)/1000)%120)}requestAnimationFrame(loop)}
+document.querySelector('#play').onclick=()=>{playing=!playing;if(playing){start=performance.now()-pausedAt*1000;document.querySelector('#play').textContent='PAUSE'}else{pausedAt=(performance.now()-start)/1000;document.querySelector('#play').textContent='PLAY'}};
+document.querySelector('#restart').onclick=()=>{start=performance.now();pausedAt=0;renderAt(0)};
+renderAt(0);document.querySelector('#loading').remove();window.__ready=true;if(!seekRender)requestAnimationFrame(loop);
+</script>
+</body></html>
