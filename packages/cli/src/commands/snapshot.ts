@@ -138,6 +138,13 @@ import {
   type ReviewSheets,
 } from "./snapshotReview.js";
 import { withMeta } from "../utils/updateCheck.js";
+import {
+  collectFrameElements,
+  installElementsHook,
+  prepareElementsFile,
+  writeElementsFile,
+  type SnapshotFrameElements,
+} from "./snapshotElements.js";
 import { trackSnapshotRun } from "../telemetry/events.js";
 import { failureMessage, jsonFailure } from "../utils/jsonError.js";
 
@@ -890,6 +897,277 @@ export function extractVideoFrameOrWarn(
   return frameOrWarn(warnings, () => extractVideoFrameToBuffer(...args));
 }
 
+/** Draws each on-screen video's frame from FFmpeg over its <video>; `onlyIds` leaves every other video as it is. */
+export async function createVideoFrameSource(opts: {
+  serveDir: string;
+  onlyIds?: ReadonlySet<string>;
+  heldVideoIds: readonly string[];
+  heldProbes: Map<string, Promise<HeldVideoProbe>>;
+  duration: number;
+  fps: number;
+  devicePixelsPerCssPixel?: number;
+  warnings: string[];
+  onFrame?: () => void;
+  onUnread?: (file: string, time: number, why: string) => void;
+}): Promise<{
+  paint(page: Page, time: number, upcoming: readonly number[]): Promise<void>;
+  stats: ReturnType<typeof createFrameBank>["stats"];
+  unread(): number;
+}> {
+  const { serveDir, onlyIds, heldVideoIds, heldProbes, duration, fps, warnings } = opts;
+  let unreadVideoFrames = 0;
+  // Headless Chrome ignores <video>.currentTime writes, so FFmpeg's frames are laid over as <img>. The types match
+  // the engine's real exports, or the cast on its dynamic import is rejected.
+  type InjectFn = (
+    page: unknown,
+    updates: Array<{ videoId: string; dataUri: string }>,
+    restyleIds?: readonly string[],
+    options?: { reseekGpuTime?: number },
+  ) => Promise<string[]>;
+  type SyncVisibilityFn = (page: unknown, activeVideoIds: string[]) => Promise<void>;
+  type ExtractMediaMetadataFn = (
+    filePath: string,
+  ) => Promise<{ videoCodec: string; hasAlpha: boolean }>;
+  let injectVideoFramesBatch: InjectFn | null = null;
+  let syncVideoFrameVisibility: SyncVisibilityFn | null = null;
+  let extractMediaMetadata: ExtractMediaMetadataFn | null = null;
+  try {
+    const engine = (await import("@hyperframes/engine")) as {
+      injectVideoFramesBatch: InjectFn;
+      syncVideoFrameVisibility: SyncVisibilityFn;
+      extractMediaMetadata: ExtractMediaMetadataFn;
+    };
+    injectVideoFramesBatch = engine.injectVideoFramesBatch;
+    syncVideoFrameVisibility = engine.syncVideoFrameVisibility;
+    extractMediaMetadata = engine.extractMediaMetadata;
+  } catch {
+    // Engine unavailable in this install — snapshot still runs, but any
+    // <video data-start> will screenshot black (chrome-headless ignores
+    // programmatic currentTime writes). Say so instead of silently
+    // shipping black frames (two wild Windows reports).
+    warnings.push("Video frame extraction engine unavailable");
+    console.warn(
+      `   ${c.warn("⚠")} @hyperframes/engine unavailable — <video> elements will appear black in snapshots. Verify media via a draft render's extracted frames instead.`,
+    );
+  }
+  const alphaDecoderCache = new Map<string, Promise<boolean>>();
+  const remoteCopies = new Map<string, Promise<string | null>>();
+  const leaveOutUnreadable = (href: string) => (path: string | null) => {
+    if (!path) warnings.push(`Remote video from ${new URL(href).host} could not be downloaded`);
+    return path;
+  };
+  const localCopy = (href: string): Promise<string | null> => {
+    const copy = remoteCopies.get(href) ?? remoteVideoInput(href).then(leaveOutUnreadable(href));
+    remoteCopies.set(href, copy);
+    return copy;
+  };
+  const projectVideos = new Map<string, ReturnType<typeof projectVideoFile>>();
+  const checkedProjectVideo = (src: string): ReturnType<typeof projectVideoFile> => {
+    const known = projectVideos.get(src);
+    if (known) return known;
+    const checked = projectVideoFile(serveDir, src).then((project) => {
+      if (project?.refused) {
+        const message = `${relative(serveDir, project.file)} is not media: a document, a pipe or device, or a playlist naming files outside its folder`;
+        warnings.push(message);
+        console.warn(`   ${c.warn("⚠")} ${terminalText(message)}`);
+      }
+      return project;
+    });
+    projectVideos.set(src, checked);
+    return checked;
+  };
+  const shouldUseVp9AlphaDecoder = (filePath: string): Promise<boolean> => {
+    if (!extractMediaMetadata) return Promise.resolve(false);
+    const cached = alphaDecoderCache.get(filePath);
+    if (cached) return cached;
+    const pending = extractMediaMetadata(filePath)
+      .then((meta) => meta.hasAlpha && meta.videoCodec === "vp9")
+      .catch(() => false);
+    alphaDecoderCache.set(filePath, pending);
+    return pending;
+  };
+
+  const sourceProbes = createSourceProbeCache();
+  const frameBank = createFrameBank({
+    probe: (path, time, holdLastFrame, horizon) =>
+      probeContainingSourceFrameSeek(path, time, holdLastFrame, {
+        cache: sourceProbes,
+        horizon,
+      }),
+    decode: async (path, frames) =>
+      decodeFramesInOnePass(
+        path,
+        frames,
+        /^https?:\/\//i.test(path) ? false : await shouldUseVp9AlphaDecoder(path),
+      ),
+  });
+  const plannedClips = new Set<string>();
+  const heldVideos = new Set(heldVideoIds);
+
+  const paint = async (page: Page, time: number, upcoming: readonly number[]): Promise<void> => {
+    if (!injectVideoFramesBatch || !syncVideoFrameVisibility) return;
+    const pageVideos = await page.evaluate(() => {
+      const runtimeWindow = window as Window & {
+        __hfResolveMediaStartSeconds?: (element: Element) => number;
+      };
+      return Array.from(document.querySelectorAll("video")).map((el) => {
+        const v = el as HTMLVideoElement;
+        const box = v.getBoundingClientRect();
+        const authoredStart = parseFloat(v.dataset.start ?? "0") || 0;
+        const runtimeResolvedStart = runtimeWindow.__hfResolveMediaStartSeconds?.(v);
+        const mediaStart = parseFloat(v.dataset.playbackStart ?? v.dataset.mediaStart ?? "0") || 0;
+        const rawDuration = parseFloat(v.dataset.duration ?? "");
+        const srcDur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+        return {
+          id: runtimeWindow.__hfMediaId?.(v) || v.id,
+          src: v.currentSrc || v.src,
+          authoredStart,
+          authoredRate: v.dataset.playbackRate,
+          authoredAutomation: v.dataset.automation,
+          defaultRate: v.defaultPlaybackRate,
+          runtimeResolvedStart:
+            runtimeResolvedStart !== undefined && Number.isFinite(runtimeResolvedStart)
+              ? runtimeResolvedStart
+              : null,
+          authoredDuration: Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : null,
+          srcDuration: srcDur,
+          mediaStart,
+          loop: v.loop,
+          displayedSize: Math.max(box.width, box.height),
+          devicePixelRatio: window.devicePixelRatio,
+        };
+      });
+    });
+    const candidates = await Promise.all(
+      pageVideos.map(async (video) => {
+        const file = heldVideos.has(video.id) ? projectLocalFile(serveDir, video.src) : null;
+        return video.srcDuration > 0 || !file
+          ? video
+          : { ...video, srcDuration: (await probeHeldVideo(file, heldProbes)).duration };
+      }),
+    );
+    let unreadable = 0;
+    const active = candidates.flatMap((candidate) => {
+      if (onlyIds && !onlyIds.has(candidate.id)) return [];
+      const video = activeVideoAt(candidate, time, duration, fps);
+      if (!video) return [];
+      if (!candidate.id || !candidate.src) {
+        unreadable += 1;
+        return [];
+      }
+      return [video];
+    });
+
+    const extracted = await runWithConcurrencyLimit(
+      active,
+      VIDEO_FRAME_EXTRACT_CONCURRENCY,
+      async (v) => {
+        // Prefer the project-local file; remote http(s) clips go to FFmpeg as a downloaded copy,
+        // since headless Chrome can't seek them and they would render blank.
+        let ffmpegInput: string | null = null;
+        let inputIsLocal = false;
+        const project = await checkedProjectVideo(v.src);
+        if (project?.refused) {
+          unreadVideoFrames += 1;
+          opts.onUnread?.(project.file, time, "it is not media");
+          return null;
+        }
+        if (project) {
+          ffmpegInput = project.file;
+          inputIsLocal = true;
+        } else {
+          try {
+            const url = new URL(v.src);
+            if (url.protocol === "http:" || url.protocol === "https:") {
+              ffmpegInput = await localCopy(url.href);
+              inputIsLocal = true;
+            }
+          } catch {
+            /* unresolvable src (e.g. blob:, data:) — skip */
+          }
+        }
+        if (!ffmpegInput) return null;
+        // The VP9-alpha probe has no timeout, so only local files get it;
+        // a stalled remote host must not wedge snapshot before the bounded extract.
+        const useVp9AlphaDecoder = inputIsLocal
+          ? await shouldUseVp9AlphaDecoder(ffmpegInput)
+          : false;
+        const displayedPixels = Math.ceil(
+          v.displayedSize * (opts.devicePixelsPerCssPixel ?? v.devicePixelRatio),
+        );
+        const wantAt = (t: number): FrameWant | null => {
+          const shown = activeVideoAt(v, t, duration, fps);
+          if (!shown) return null;
+          const holdLastFrame = shown.srcDuration > 0 && shown.relTime >= shown.srcDuration - 1;
+          return { time: Math.max(0, shown.relTime), displayedPixels, holdLastFrame };
+        };
+        // Every time this clip will be asked for is planned at its first request, so one pass decodes them.
+        const planKey = `${v.id}\0${ffmpegInput}`;
+        if (onlyIds || !plannedClips.has(planKey)) {
+          plannedClips.add(planKey);
+          await frameBank.plan(
+            ffmpegInput,
+            upcoming.flatMap((t) => wantAt(t) ?? []),
+          );
+        }
+        const want = wantAt(time)!;
+        const banked = await frameBank.take(ffmpegInput, want);
+        const said: string[] = [];
+        const png = await frameOrWarn(
+          said,
+          async () =>
+            banked ??
+            extractVideoFrameToBuffer(
+              ffmpegInput,
+              want.time,
+              useVp9AlphaDecoder,
+              want.holdLastFrame,
+              want.displayedPixels,
+            ),
+        );
+        warnings.push(...said);
+        opts.onFrame?.();
+        if (!png) {
+          unreadVideoFrames += said.length;
+          opts.onUnread?.(ffmpegInput, time, said[0] ?? "FFmpeg found no frame there");
+          return null;
+        }
+        return { videoId: v.id, dataUri: `data:image/png;base64,${png.toString("base64")}` };
+      },
+    );
+    const updates = extracted.filter((update) => update !== null);
+
+    const onScreen = active.length + unreadable;
+    if (updates.length < onScreen) {
+      const missed = onScreen - updates.length;
+      warnings.push(`${missed} video frames missing at ${time}s`);
+      console.warn(
+        `   ${c.warn("⚠")} ${missed}/${onScreen} active <video> frame(s) could not be extracted at ${time.toFixed(1)}s — those videos will appear black/stale in this snapshot`,
+      );
+    }
+
+    // Sync visibility even when empty — clears stale overlays from prior seeks
+    try {
+      if (updates.length > 0) {
+        await injectVideoFramesBatch(page, updates, [], onlyIds && { reseekGpuTime: time });
+      }
+      if (!onlyIds)
+        await syncVideoFrameVisibility(
+          page,
+          active.map((a) => a.id),
+        );
+    } catch {
+      warnings.push(`Video injection failed at ${time}s`);
+      for (const { src } of active)
+        opts.onUnread?.(projectLocalFile(serveDir, src) ?? src, time, "it could not be drawn");
+      console.warn(
+        `   ${c.warn("⚠")} video frame injection failed at ${time.toFixed(1)}s — <video> elements will appear black/stale in this snapshot`,
+      );
+    }
+  };
+  return { paint, stats: frameBank.stats, unread: () => unreadVideoFrames };
+}
+
 export const examples: Example[] = [
   ["Capture 5 key frames from the project in this directory", "hyperframes snapshot"],
   [
@@ -909,6 +1187,10 @@ export const examples: Example[] = [
     "hyperframes snapshot --at 1.5,4.3,8.1 --against ref.mp4",
   ],
   ["Capture the review set: each scene, each beat and every cut", "hyperframes snapshot --review"],
+  [
+    "List the visible elements of each frame and where they sit",
+    "hyperframes snapshot --at 1.5,4.3 --elements elements.json",
+  ],
 ];
 
 const DEFAULT_DESCRIBE_PROMPT =
@@ -992,7 +1274,7 @@ export function computeSnapshotTimes(
   return { times: times.map(round), appendedTail: false };
 }
 
-function compositionFps(html: string): number {
+export function compositionFps(html: string): number {
   const root = parseHTML(html).document.querySelector("[data-composition-id]");
   const declared = parseFpsWithDefault(root?.getAttribute("data-fps") ?? undefined);
   return declared.ok ? declared.value.num / declared.value.den : 30;
@@ -1052,6 +1334,7 @@ async function captureSnapshotsFrom(
     keep?: boolean;
     /** Capture the review set (beats, seams) instead of evenly spaced frames. */
     review?: boolean;
+    elements?: boolean;
     /** Progress lines; `--json` sends them to stderr so stdout stays one envelope. */
     log?: (message: string) => void;
     record?: boolean;
@@ -1084,6 +1367,7 @@ async function captureSnapshotsFrom(
   const reviewPaths = new Map<ReviewFrame, string>();
   const savedPaths: string[] = [];
   let pairSheetFailure: string | null = null;
+  const elementsByPath = opts.elements ? new Map<string, SnapshotFrameElements>() : undefined;
 
   const singleFile =
     opts.singleFile ?? (opts.entryFile ? resolve(projectDir, opts.entryFile) : undefined);
@@ -1268,103 +1552,21 @@ async function captureSnapshotsFrom(
         log(`   ${c.warn("⚠")} ${terminalText(clearedNote(replaced.length, snapshotDir))}`);
       }
 
-      // Chrome-headless ignores programmatic <video>.currentTime writes, so
-      // we extract frames via FFmpeg and overlay them as <img> elements.
-      //
-      // The engine's injectVideoFramesBatch returns the subset of videoIds it
-      // actually painted (skipped ancestor-hidden videos are excluded).
-      // Snapshot doesn't use the return value, but the local type must match
-      // the real export — a `Promise<void>` shape rejects the `as` cast on
-      // the dynamic import.
-      type InjectFn = (
-        page: unknown,
-        updates: Array<{ videoId: string; dataUri: string }>,
-      ) => Promise<string[]>;
-      type SyncVisibilityFn = (page: unknown, activeVideoIds: string[]) => Promise<void>;
-      type ExtractMediaMetadataFn = (
-        filePath: string,
-      ) => Promise<{ videoCodec: string; hasAlpha: boolean }>;
-      let injectVideoFramesBatch: InjectFn | null = null;
-      let syncVideoFrameVisibility: SyncVisibilityFn | null = null;
-      let extractMediaMetadata: ExtractMediaMetadataFn | null = null;
-      try {
-        const engine = (await import("@hyperframes/engine")) as {
-          injectVideoFramesBatch: InjectFn;
-          syncVideoFrameVisibility: SyncVisibilityFn;
-          extractMediaMetadata: ExtractMediaMetadataFn;
-        };
-        injectVideoFramesBatch = engine.injectVideoFramesBatch;
-        syncVideoFrameVisibility = engine.syncVideoFrameVisibility;
-        extractMediaMetadata = engine.extractMediaMetadata;
-      } catch {
-        // Engine unavailable in this install — snapshot still runs, but any
-        // <video data-start> will screenshot black (chrome-headless ignores
-        // programmatic currentTime writes). Say so instead of silently
-        // shipping black frames (two wild Windows reports).
-        warnings.push("Video frame extraction engine unavailable");
-        console.warn(
-          `   ${c.warn("⚠")} @hyperframes/engine unavailable — <video> elements will appear black in snapshots. Verify media via a draft render's extracted frames instead.`,
-        );
-      }
-      const alphaDecoderCache = new Map<string, Promise<boolean>>();
-      const remoteCopies = new Map<string, Promise<string | null>>();
-      const leaveOutUnreadable = (href: string) => (path: string | null) => {
-        if (!path) warnings.push(`Remote video from ${new URL(href).host} could not be downloaded`);
-        return path;
-      };
-      const localCopy = (href: string): Promise<string | null> => {
-        const copy =
-          remoteCopies.get(href) ?? remoteVideoInput(href).then(leaveOutUnreadable(href));
-        remoteCopies.set(href, copy);
-        return copy;
-      };
-      const projectVideos = new Map<string, ReturnType<typeof projectVideoFile>>();
-      const checkedProjectVideo = (src: string): ReturnType<typeof projectVideoFile> => {
-        const known = projectVideos.get(src);
-        if (known) return known;
-        const checked = projectVideoFile(serveDir, src).then((project) => {
-          if (project?.refused) {
-            const message = `${relative(serveDir, project.file)} is not media: a document, a pipe or device, or a playlist naming files outside its folder`;
-            warnings.push(message);
-            console.warn(`   ${c.warn("⚠")} ${terminalText(message)}`);
-          }
-          return project;
-        });
-        projectVideos.set(src, checked);
-        return checked;
-      };
-      const shouldUseVp9AlphaDecoder = (filePath: string): Promise<boolean> => {
-        if (!extractMediaMetadata) return Promise.resolve(false);
-        const cached = alphaDecoderCache.get(filePath);
-        if (cached) return cached;
-        const pending = extractMediaMetadata(filePath)
-          .then((meta) => meta.hasAlpha && meta.videoCodec === "vp9")
-          .catch(() => false);
-        alphaDecoderCache.set(filePath, pending);
-        return pending;
-      };
-
       const hasPlayer = await page.evaluate(() => !!(window as any).__player);
       if (!hasPlayer) {
         console.warn(`   ${c.warn("⚠")} No player API — seeks will be skipped`);
       }
+      if (elementsByPath) await installElementsHook(page);
 
-      const sourceProbes = createSourceProbeCache();
-      const frameBank = createFrameBank({
-        probe: (path, time, holdLastFrame, horizon) =>
-          probeContainingSourceFrameSeek(path, time, holdLastFrame, {
-            cache: sourceProbes,
-            horizon,
-          }),
-        decode: async (path, frames) =>
-          decodeFramesInOnePass(
-            path,
-            frames,
-            /^https?:\/\//i.test(path) ? false : await shouldUseVp9AlphaDecoder(path),
-          ),
+      const videoFrames = await createVideoFrameSource({
+        serveDir,
+        heldVideoIds,
+        heldProbes,
+        duration,
+        fps,
+        ...(opts.zoom ? { devicePixelsPerCssPixel: opts.zoomScale ?? DEFAULT_ZOOM_SCALE } : {}),
+        warnings,
       });
-      const plannedClips = new Set<string>();
-      const heldVideos = new Set(heldVideoIds);
       const loopStartedAt = performance.now();
       let seekMs = 0;
       let videoMs = 0;
@@ -1386,164 +1588,10 @@ async function captureSnapshotsFrom(
 
         if (cameraExpr) await page.evaluate(cameraExpr);
 
-        if (injectVideoFramesBatch && syncVideoFrameVisibility) {
-          const pageVideos = await page.evaluate(() => {
-            const runtimeWindow = window as Window & {
-              __hfResolveMediaStartSeconds?: (element: Element) => number;
-            };
-            return Array.from(document.querySelectorAll("video")).map((el) => {
-              const v = el as HTMLVideoElement;
-              const box = v.getBoundingClientRect();
-              const authoredStart = parseFloat(v.dataset.start ?? "0") || 0;
-              const runtimeResolvedStart = runtimeWindow.__hfResolveMediaStartSeconds?.(v);
-              const mediaStart =
-                parseFloat(v.dataset.playbackStart ?? v.dataset.mediaStart ?? "0") || 0;
-              const rawDuration = parseFloat(v.dataset.duration ?? "");
-              const srcDur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
-              return {
-                id: runtimeWindow.__hfMediaId?.(v) || v.id,
-                src: v.currentSrc || v.src,
-                authoredStart,
-                authoredRate: v.dataset.playbackRate,
-                authoredAutomation: v.dataset.automation,
-                defaultRate: v.defaultPlaybackRate,
-                runtimeResolvedStart:
-                  runtimeResolvedStart !== undefined && Number.isFinite(runtimeResolvedStart)
-                    ? runtimeResolvedStart
-                    : null,
-                authoredDuration:
-                  Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : null,
-                srcDuration: srcDur,
-                mediaStart,
-                loop: v.loop,
-                displayedSize: Math.max(box.width, box.height),
-                devicePixelRatio: window.devicePixelRatio,
-              };
-            });
-          });
-          const candidates = await Promise.all(
-            pageVideos.map(async (video) => {
-              const file = heldVideos.has(video.id) ? projectLocalFile(serveDir, video.src) : null;
-              return video.srcDuration > 0 || !file
-                ? video
-                : { ...video, srcDuration: (await probeHeldVideo(file, heldProbes)).duration };
-            }),
-          );
-          let unreadable = 0;
-          const active = candidates.flatMap((candidate) => {
-            const video = activeVideoAt(candidate, time, duration, fps);
-            if (!video) return [];
-            if (!candidate.id || !candidate.src) {
-              unreadable += 1;
-              return [];
-            }
-            return [video];
-          });
-
-          const videoStartedAt = performance.now();
-          const extracted = await runWithConcurrencyLimit(
-            active,
-            VIDEO_FRAME_EXTRACT_CONCURRENCY,
-            async (v) => {
-              // Prefer the project-local file; remote http(s) clips go to FFmpeg as a downloaded copy,
-              // since headless Chrome can't seek them and they would render blank.
-              let ffmpegInput: string | null = null;
-              let inputIsLocal = false;
-              const project = await checkedProjectVideo(v.src);
-              if (project?.refused) {
-                unreadVideoFrames += 1;
-                return null;
-              }
-              if (project) {
-                ffmpegInput = project.file;
-                inputIsLocal = true;
-              } else {
-                try {
-                  const url = new URL(v.src);
-                  if (url.protocol === "http:" || url.protocol === "https:") {
-                    ffmpegInput = await localCopy(url.href);
-                    inputIsLocal = true;
-                  }
-                } catch {
-                  /* unresolvable src (e.g. blob:, data:) — skip */
-                }
-              }
-              if (!ffmpegInput) return null;
-              // The VP9-alpha probe has no timeout, so only local files get it;
-              // a stalled remote host must not wedge snapshot before the bounded extract.
-              const useVp9AlphaDecoder = inputIsLocal
-                ? await shouldUseVp9AlphaDecoder(ffmpegInput)
-                : false;
-              const displayedPixels = Math.ceil(
-                v.displayedSize *
-                  (opts.zoom ? (opts.zoomScale ?? DEFAULT_ZOOM_SCALE) : v.devicePixelRatio),
-              );
-              const wantAt = (t: number): FrameWant | null => {
-                const shown = activeVideoAt(v, t, duration, fps);
-                if (!shown) return null;
-                const holdLastFrame =
-                  shown.srcDuration > 0 && shown.relTime >= shown.srcDuration - 1;
-                return { time: Math.max(0, shown.relTime), displayedPixels, holdLastFrame };
-              };
-              // Every time this clip will be asked for is planned at its first request, so one pass decodes them.
-              const planKey = `${v.id}\0${ffmpegInput}`;
-              if (!plannedClips.has(planKey)) {
-                plannedClips.add(planKey);
-                await frameBank.plan(
-                  ffmpegInput,
-                  positions.slice(i).flatMap((t) => wantAt(t) ?? []),
-                );
-              }
-              const want = wantAt(time)!;
-              const banked = await frameBank.take(ffmpegInput, want);
-              const warned = warnings.length;
-              const png = await frameOrWarn(
-                warnings,
-                async () =>
-                  banked ??
-                  extractVideoFrameToBuffer(
-                    ffmpegInput,
-                    want.time,
-                    useVp9AlphaDecoder,
-                    want.holdLastFrame,
-                    want.displayedPixels,
-                  ),
-              );
-              if (!png) {
-                if (warnings.length > warned) unreadVideoFrames += 1;
-                return null;
-              }
-              return { videoId: v.id, dataUri: `data:image/png;base64,${png.toString("base64")}` };
-            },
-          );
-          const updates = extracted.filter((update) => update !== null);
-
-          const onScreen = active.length + unreadable;
-          if (updates.length < onScreen) {
-            const missed = onScreen - updates.length;
-            warnings.push(`${missed} video frames missing at ${time}s`);
-            console.warn(
-              `   ${c.warn("⚠")} ${missed}/${onScreen} active <video> frame(s) could not be extracted at ${time.toFixed(1)}s — those videos will appear black/stale in this snapshot`,
-            );
-          }
-
-          // Sync visibility even when empty — clears stale overlays from prior seeks
-          try {
-            if (updates.length > 0) {
-              await injectVideoFramesBatch(page, updates);
-            }
-            await syncVideoFrameVisibility(
-              page,
-              active.map((a) => a.id),
-            );
-          } catch {
-            warnings.push(`Video injection failed at ${time}s`);
-            console.warn(
-              `   ${c.warn("⚠")} video frame injection failed at ${time.toFixed(1)}s — <video> elements will appear black/stale in this snapshot`,
-            );
-          }
-          videoMs += performance.now() - videoStartedAt;
-        }
+        const videoStartedAt = performance.now();
+        await videoFrames.paint(page, time, positions.slice(i));
+        unreadVideoFrames = videoFrames.unread();
+        videoMs += performance.now() - videoStartedAt;
 
         warnUnsettledImages(await settleCompositionSeek(page, seekOptions), time, warnings);
         await recaptureSnapshotComposite(page);
@@ -1590,6 +1638,12 @@ async function captureSnapshotsFrom(
               screenshotOnceMore(() => page.screenshot({ type: "png", omitBackground: true })),
             ),
           );
+          if (elementsByPath) {
+            const found = await atStep(`listing the elements at ${time}s`, () =>
+              collectFrameElements(page, time),
+            );
+            elementsByPath.set(resolve(framePath), found);
+          }
         }
         artifacts.push({
           id: `${invocation}-${i}`,
@@ -1655,10 +1709,10 @@ async function captureSnapshotsFrom(
       };
       trackSnapshotRun({
         frames: positions.length,
-        videoFrames: frameBank.stats.frames,
-        decodePasses: frameBank.stats.passes,
-        sharedFrames: frameBank.stats.sharedFrames,
-        longestDecodeSeconds: frameBank.stats.longestDecodeSeconds,
+        videoFrames: videoFrames.stats.frames,
+        decodePasses: videoFrames.stats.passes,
+        sharedFrames: videoFrames.stats.sharedFrames,
+        longestDecodeSeconds: videoFrames.stats.longestDecodeSeconds,
         slowStage: (Object.keys(stageMs) as (keyof typeof stageMs)[]).reduce((a, b) =>
           stageMs[b] > stageMs[a] ? b : a,
         ),
@@ -1696,6 +1750,7 @@ async function captureSnapshotsFrom(
     warnings,
     unreadVideoFrames,
     pairSheetsSkipped: pairSheetFailure !== null,
+    ...(elementsByPath ? { elements: elementsByPath } : {}),
     ...(review && reviewList
       ? {
           review: {
@@ -1721,6 +1776,8 @@ interface CapturedSnapshots {
   /** --against wrote no pair sheets because sharp could not load. */
   pairSheetsSkipped: boolean;
   review?: { plan: ReviewPlan; frames: Array<ReviewFrame & { path: string }> };
+  /** Each live-captured still's visible elements, by its absolute path; only under --elements. */
+  elements?: ReadonlyMap<string, SnapshotFrameElements>;
 }
 
 function warnUnsettledImages(images: UnsettledImages, time: number, warnings: string[]): void {
@@ -1791,21 +1848,18 @@ function snapshotEnvelope(
   projectDir: string,
   outputDir: string,
   captured: CapturedSnapshots,
-  extra: { contactSheets: string[]; reviewSheets?: ReviewSheets; describedPath?: string },
+  extra: {
+    contactSheets: string[];
+    reviewSheets?: ReviewSheets;
+    describedPath?: string;
+    elementsPath?: string;
+  },
 ) {
   const review = captured.review;
-  const frames = review
-    ? review.frames.map((frame) => ({
-        path: frame.path,
-        time: frame.time,
-        role: frame.role,
-        label: frame.label,
-      }))
-    : captured.paths.map((path) => ({ path: resolve(projectDir, path), time: timeFromName(path) }));
   return {
     ok: true,
     outputDir,
-    frames,
+    frames: envelopeFrames(projectDir, captured),
     ...(captured.cleared.length > 0
       ? {
           cleared: {
@@ -1817,6 +1871,7 @@ function snapshotEnvelope(
     contactSheets: extra.contactSheets.map((sheet) => resolve(sheet)),
     ...(captured.warnings.length > 0 ? { warnings: captured.warnings } : {}),
     ...(extra.describedPath ? { descriptions: extra.describedPath } : {}),
+    ...(extra.elementsPath ? { elements: extra.elementsPath } : {}),
     ...(review
       ? {
           review: {
@@ -1843,9 +1898,31 @@ function snapshotEnvelope(
   };
 }
 
+function envelopeFrames(projectDir: string, captured: CapturedSnapshots) {
+  return captured.review
+    ? captured.review.frames.map((frame) => ({
+        path: frame.path,
+        time: frame.time,
+        role: frame.role,
+        label: frame.label,
+      }))
+    : captured.paths.map((path) => ({ path: resolve(projectDir, path), time: timeFromName(path) }));
+}
+
 function timeFromName(path: string): number | null {
   const match = /at-([\d.]+)s\.png$/.exec(path);
   return match ? Number(match[1]) : null;
+}
+
+function parseElementsFile(value: unknown, zoom: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  const file = String(value).trim();
+  if (file === "") throw new CliUsageError("--elements requires a file path");
+  if (zoom !== undefined)
+    throw new CliUsageError("--elements lists the elements of the full frame; drop --zoom");
+  const target = resolve(file);
+  prepareElementsFile(target);
+  return target;
 }
 
 function printReview(
@@ -1952,6 +2029,11 @@ export default defineCommand({
         "Capture the review set instead of evenly spaced frames: each scene at its start + 0.3 s and its middle, and each data-beat at its start + 0.3 s, on review-beats.jpg, a 5-frame strip around every cut (review-seam-NN.jpg), and the beat frames at phone width (review-phone.jpg). Scopes to --composition; ignores --frames.",
       default: false,
     },
+    elements: {
+      type: "string",
+      description:
+        "Write a JSON file listing the visible elements of each frame, with their boxes as fractions of the frame",
+    },
     json: {
       type: "boolean",
       description: "Print one JSON envelope (paths, times, sheets; the review plan under --review)",
@@ -2000,6 +2082,7 @@ export default defineCommand({
     const composition =
       args.composition === undefined ? undefined : String(args.composition).trim();
     if (composition === "") throw new CliUsageError("--composition requires a composition ID");
+    const elementsFile = parseElementsFile(args.elements, args.zoom);
     const { project, entryFile, singleFile } = resolveSnapshotTarget(args.dir);
     const lintResult = await lintProject(
       project.dir,
@@ -2084,6 +2167,7 @@ export default defineCommand({
           against,
           keep: args.keep === true,
           review: reviewMode,
+          elements: elementsFile !== undefined,
           log,
           entryFile,
           singleFile,
@@ -2258,11 +2342,16 @@ export default defineCommand({
             log(`   ${c.dim(`--describe failed: ${terminalText(msg)}`)}`);
           }
         }
+        if (elementsFile && captured.elements) {
+          writeElementsFile(elementsFile, envelopeFrames(project.dir, captured), captured.elements);
+          log(`   ${terminalText(elementsFile)} (visible elements of each frame)`);
+        }
         if (asJson) {
           const envelope = snapshotEnvelope(project.dir, snapshotDir, captured, {
             contactSheets,
             reviewSheets,
             describedPath,
+            elementsPath: elementsFile,
           });
           console.log(JSON.stringify(withMeta(envelope), null, 2));
         }

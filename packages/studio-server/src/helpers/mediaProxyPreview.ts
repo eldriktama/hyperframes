@@ -49,11 +49,12 @@ export type PreviewApiAdapter = StudioApiAdapter & {
     bytes: number | null,
     run: () => Promise<T>,
   ) => Promise<T>;
+  streamPreviewShell?: boolean;
 };
 
 export interface PreviewDocumentStore {
   read(key: string): Promise<string | null> | string | null;
-  write(key: string, html: string): void;
+  write(key: string, html: string): Promise<void> | void;
 }
 
 export function isAutoProxyEnabled(adapter: PreviewApiAdapter): boolean {
